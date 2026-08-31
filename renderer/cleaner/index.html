@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CoreWatch 内存清理</title>
+<style>
+  /* docs/03 §5 清理弹窗 */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    user-select: none; font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+  #card {
+    position: absolute; inset: 6px; border-radius: 12px; overflow: hidden;
+    background: #FFFFFF; box-shadow: 0 10px 34px rgba(46, 134, 193, .28), 0 0 0 1px rgba(74, 163, 223, .18);
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; -webkit-app-region: drag; flex: 0 0 auto;
+  }
+  header b { font-size: 14px; color: #2C4A5E; }
+  #btn-close {
+    -webkit-app-region: no-drag; border: 0; background: transparent; cursor: pointer;
+    font-size: 13px; color: #9DB6C8; width: 26px; height: 26px; border-radius: 6px;
+  }
+  #btn-close:hover { background: #F2F9FD; color: #2C4A5E; }
+  .summary { padding: 2px 16px 10px; flex: 0 0 auto; }
+  .big { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .big b { font-size: 30px; color: #4AA3DF; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .big b.warn { color: #F39C12; }
+  .big b.danger { color: #E74C3C; }
+  .big span { font-size: 12px; color: #9DB6C8; }
+  .bar { height: 8px; border-radius: 4px; background: #DCEBF7; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: #4AA3DF;
+    transition: width .6s ease, background .4s ease; }
+  .list-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 16px; font-size: 12px; color: #5E7A8E; flex: 0 0 auto;
+  }
+  .list-head label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  #count { color: #9DB6C8; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; margin: 0; padding: 0 6px; flex: 1 1 auto; overflow-y: auto; }
+  li { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px;
+    border-radius: 8px; font-size: 13px; color: #2C4A5E; cursor: pointer; }
+  li:hover { background: #F2F9FD; }
+  li .nm { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li .nm small { color: #9DB6C8; margin-left: 6px; font-size: 11px; }
+  li .mem { color: #5E7A8E; font-variant-numeric: tabular-nums; font-size: 12px; }
+  li.loading { justify-content: center; color: #9DB6C8; cursor: default; }
+  li.empty { justify-content: center; color: #9DB6C8; cursor: default; }
+  .warnline {
+    margin: 4px 16px; padding: 6px 10px; border-radius: 8px; font-size: 11px;
+    color: #8A6D3B; background: #FCF6E8; flex: 0 0 auto;
+  }
+  footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px 12px; flex: 0 0 auto;
+  }
+  #picked { font-size: 12px; color: #5E7A8E; font-variant-numeric: tabular-nums; }
+  #btn-kill {
+    border: 0; border-radius: 8px; padding: 8px 18px; cursor: pointer;
+    background: #4AA3DF; color: #fff; font-size: 13px; font-weight: 600;
+    font-family: inherit;
+  }
+  #btn-kill:hover { background: #2E86C1; }
+  #btn-kill:disabled { background: #BFDCEE; cursor: default; }
+  #toast {
+    position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%) translateY(8px);
+    background: rgba(44, 74, 94, .92); color: #fff; font-size: 12px;
+    padding: 8px 14px; border-radius: 8px; opacity: 0; pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease; max-width: 360px;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-thumb { background: #C9E0F0; border-radius: 3px; }
+</style>
+</head>
+<body>
+  <div id="card">
+    <header><b>内存清理</b><button id="btn-close" title="关闭">✕</button></header>
+    <div class="summary">
+      <div class="big"><b id="mem-pct">--%</b><span id="mem-text">已用 -- / 共 --</span></div>
+      <div class="bar"><i id="mem-bar" style="width:0%"></i></div>
+    </div>
+    <div class="list-head">
+      <label><input type="checkbox" id="sel-all"> 全选</label>
+      <span id="count">共 0 项</span>
+    </div>
+    <ul id="list"><li class="loading">正在获取进程列表…</li></ul>
+    <div class="warnline">结束进程将关闭对应软件，未保存的数据会丢失。系统关键进程已受保护，不会出现在列表中。</div>
+    <footer>
+      <span id="picked">已选 0 项 · 可释放约 0 MB</span>
+      <button id="btn-kill" disabled>结束所选进程</button>
+    </footer>
+  </div>
+  <div id="toast"></div>
+<script>
+  const CW = window.cw
+  const listEl = document.getElementById('list')
+  const selAll = document.getElementById('sel-all')
+  const countEl = document.getElementById('count')
+  const pickedEl = document.getElementById('picked')
+  const killBtn = document.getElementById('btn-kill')
+  const toastEl = document.getElementById('toast')
+  const ROW_LIMIT = 40
+
+  let rows = []            // 可结束的进程（已排除保护名单）
+  const selected = new Set()
+  let toastTimer = null
+
+  function fmtMem(bytes) {
+    const mb = bytes / 1048576
+    if (mb < 1) return (bytes / 1024).toFixed(0) + ' KB'
+    if (mb < 1024) return mb.toFixed(0) + ' MB'
+    return (mb / 1024).toFixed(1) + ' GB'
+  }
+
+  function toast(msg) {
+    toastEl.textContent = msg
+    toastEl.classList.add('show')
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600)
+  }
+
+  function updatePicked() {
+    let bytes = 0
+    for (const pid of selected) {
+      const r = rows.find(x => x.pid === pid)
+      if (r) bytes += r.ws
+    }
+    pickedEl.textContent = '已选 ' + selected.size + ' 项 · 可释放约 ' + fmtMem(bytes)
+    killBtn.disabled = selected.size === 0
+  }
+
+  function render(list) {
+    rows = (list || []).filter(p => !p.prot && p.ws > 8 * 1048576).slice(0, ROW_LIMIT)
+    selected.clear()
+    selAll.checked = false
+    countEl.textContent = '共 ' + rows.length + ' 项'
+    listEl.innerHTML = ''
+    if (!rows.length) {
+      listEl.innerHTML = '<li class="empty">暂无可清理的程序</li>'
+      updatePicked()
+      return
+    }
+    for (const p of rows) {
+      const li = document.createElement('li')
+      const cb = document.createElement('input')
+      cb.type = 'checkbox'
+      const nm = document.createElement('span')
+      nm.className = 'nm'
+      nm.textContent = p.name
+      if (p.title) { const s = document.createElement('small'); s.textContent = p.title.slice(0, 24); nm.appendChild(s) }
+      const pid = document.createElement('span')
+      pid.className = 'mem'
+      pid.textContent = '#' + p.pid
+      const mem = document.createElement('span')
+      mem.className = 'mem'
+      mem.textContent = fmtMem(p.ws)
+      li.append(cb, nm, pid, mem)
+      const toggle = v => { cb.checked = v; v ? selected.add(p.pid) : selected.delete(p.pid); updatePicked() }
+      li.addEventListener('click', () => toggle(!cb.checked))
+      cb.addEventListener('click', e => { e.stopPropagation(); toggle(cb.checked) })
+      li._getChecked = () => cb.checked
+      listEl.appendChild(li)
+    }
+    updatePicked()
+  }
+
+  selAll.addEventListener('change', () => {
+    for (const li of listEl.children) {
+      const cb = li.querySelector('input[type=checkbox]')
+      if (cb) { cb.checked = selAll.checked; cb.dispatchEvent(new Event('change-sync')) }
+    }
+    selected.clear()
+    if (selAll.checked) for (const p of rows) selected.add(p.pid)
+    updatePicked()
+  })
+
+  killBtn.addEventListener('click', async () => {
+    const pids = [...selected]
+    if (!pids.length) return
+    killBtn.disabled = true
+    killBtn.textContent = '正在结束…'
+    const res = await CW.cleaner.kill(pids)
+    killBtn.textContent = '结束所选进程'
+    if (res.ok.length) toast('已结束 ' + res.ok.length + ' 个进程，内存已释放')
+    if (res.failed.length) toast(res.failed.length + ' 个进程无法结束（' + res.failed[0].reason + '）')
+  })
+
+  document.getElementById('btn-close').addEventListener('click', () => CW.cleaner.close())
+
+  // 内存摘要（每秒采样更新）
+  window.cw.onSample(s => {
+    if (!s.mem) return
+    const pct = Math.round(s.mem.pct)
+    const pctEl = document.getElementById('mem-pct')
+    pctEl.textContent = pct + '%'
+    pctEl.className = pct > 85 ? 'danger' : pct >= 60 ? 'warn' : ''
+    document.getElementById('mem-text').textContent =
+      '已用 ' + (s.mem.used / 1073741824).toFixed(1) + ' GB / 共 ' + (s.mem.total / 1073741824).toFixed(1) + ' GB'
+    const bar = document.getElementById('mem-bar')
+    bar.style.width = Math.min(100, s.mem.pct) + '%'
+    bar.style.background = pct > 85 ? '#E74C3C' : pct >= 60 ? '#F39C12' : '#4AA3DF'
+  })
+
+  window.cw.onCleanerShow(() => {
+    listEl.innerHTML = '<li class="loading">正在获取进程列表…</li>'
+    CW.cleaner.refresh()
+  })
+  window.cw.cleaner.onList(d => render(d.list))
+</script>
+</body>
+</html>

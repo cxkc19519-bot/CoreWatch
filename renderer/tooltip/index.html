@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CoreWatch 信息气泡</title>
+<style>
+  /* docs/03 §5 悬停气泡 */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    user-select: none; font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+  #card {
+    position: absolute; inset: 4px; border-radius: 12px;
+    background: rgba(255, 255, 255, .97);
+    box-shadow: 0 6px 20px rgba(46, 134, 193, .22), 0 0 0 1px rgba(74, 163, 223, .18);
+    padding: 10px 14px; box-sizing: border-box;
+  }
+  .hd { font-size: 12px; font-weight: 700; color: #2E86C1; margin-bottom: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 12px; color: #5E7A8E; line-height: 24px; }
+  .row b { font-size: 13px; color: #2C4A5E; font-variant-numeric: tabular-nums; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div id="card">
+    <div class="hd">CoreWatch</div>
+    <div class="row"><span>CPU 占用</span><b id="t-cpu">--</b></div>
+    <div class="row"><span>GPU 占用</span><b id="t-gpu">--</b></div>
+    <div class="row"><span>下载速度</span><b id="t-down">--</b></div>
+    <div class="row"><span>上传速度</span><b id="t-up">--</b></div>
+  </div>
+<script>
+  function fmtSpeed(b) {
+    if (!isFinite(b) || b <= 0) return '0 B/s'
+    if (b < 1024) return b.toFixed(0) + ' B/s'
+    if (b < 1048576) return (b / 1024).toFixed(0) + ' KB/s'
+    if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB/s'
+    return (b / 1073741824).toFixed(2) + ' GB/s'
+  }
+  window.cw.onSample(s => {
+    document.getElementById('t-cpu').textContent = s.cpu.pct.toFixed(0) + '%'
+    document.getElementById('t-gpu').textContent = s.gpu ? s.gpu.pct.toFixed(0) + '%' : '暂无'
+    document.getElementById('t-down').textContent = fmtSpeed(s.net.rx)
+    document.getElementById('t-up').textContent = fmtSpeed(s.net.tx)
+  })
+</script>
+</body>
+</html>

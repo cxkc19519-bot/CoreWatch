@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CoreWatch 硬件监控大师</title>
+<style>
+  /* docs/03 全部色彩/字体/组件规范 */
+  :root {
+    --bg: #EAF4FB; --card: #FFFFFF; --ink: #2C4A5E; --ink-2: #5E7A8E; --ink-3: #9DB6C8;
+    --accent: #4AA3DF; --accent-deep: #2E86C1; --track: #DCEBF7;
+    --ok: #27AE60; --warn: #F39C12; --danger: #E74C3C;
+    --shadow: 0 4px 14px rgba(46, 134, 193, .10);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 13px; color: var(--ink); user-select: none;
+    display: flex; flex-direction: column; }
+  b, .num { font-variant-numeric: tabular-nums; }
+
+  /* 标题栏 */
+  #titlebar { flex: 0 0 42px; display: flex; align-items: center; gap: 8px;
+    padding: 0 6px 0 16px; -webkit-app-region: drag; }
+  .logo { width: 18px; height: 18px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, var(--accent) 0 34%, var(--track) 36% 66%, var(--accent) 68% 100%); }
+  .brand { font-weight: 700; font-size: 13px; }
+  .ver { color: var(--ink-3); font-size: 11px; margin-left: 2px; }
+  .win-btns { margin-left: auto; -webkit-app-region: no-drag; display: flex; }
+  .win-btns button { border: 0; background: transparent; cursor: pointer; width: 38px; height: 30px;
+    border-radius: 8px; color: var(--ink-2); font-size: 13px; font-family: inherit; }
+  .win-btns button:hover { background: #F2F9FD; color: var(--ink); }
+  .win-btns #btn-close:hover { background: #FDECEA; color: var(--danger); }
+
+  /* 页签 */
+  #tabs { flex: 0 0 38px; display: flex; gap: 4px; padding: 0 16px; align-items: center; }
+  .tab { border: 0; background: transparent; cursor: pointer; font-family: inherit;
+    font-size: 13px; color: var(--ink-2); padding: 8px 14px; border-radius: 8px; }
+  .tab:hover { background: rgba(255, 255, 255, .7); }
+  .tab.active { background: var(--accent); color: #fff; font-weight: 600; }
+
+  main { flex: 1 1 auto; padding: 4px 16px 16px; overflow: hidden; }
+  .page { display: none; height: 100%; }
+  .page.active { display: block; }
+  .card { background: var(--card); border-radius: 12px; box-shadow: var(--shadow); }
+
+  /* 概览 */
+  #page-overview.active { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+  .info-card { padding: 16px; overflow-y: auto; }
+  .info-card h3, .chart-card h4, .pcard h4 { margin: 0 0 10px; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+  .info-row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0;
+    border-bottom: 1px dashed var(--track); }
+  .info-row:last-child { border-bottom: 0; }
+  .info-row span { font-size: 11px; color: var(--ink-3); }
+  .info-row b { font-size: 12.5px; font-weight: 600; word-break: break-all; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 14px; }
+  .pcard { padding: 14px 16px; display: flex; flex-direction: column; }
+  .pcard .val { font-size: 30px; font-weight: 700; line-height: 1.15; color: var(--ink); }
+  .pcard .val.accent { color: var(--accent); }
+  .pcard .val.warn { color: var(--warn); }
+  .pcard .val.danger { color: var(--danger); }
+  .pcard .val small { font-size: 14px; font-weight: 600; color: var(--ink-2); margin-left: 2px; }
+  .pcard .bar { height: 6px; border-radius: 3px; background: var(--track); margin: 8px 0 6px; overflow: hidden; }
+  .pcard .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent);
+    transition: width .6s ease, background .4s ease; }
+  .pcard .sub { font-size: 11.5px; color: var(--ink-2); margin-top: auto; font-variant-numeric: tabular-nums; }
+
+  /* 实时图表 */
+  #page-charts.active { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; gap: 14px; }
+  .chart-card { padding: 12px 14px; display: flex; flex-direction: column; min-height: 0; }
+  .chart-card.wide { grid-column: 1 / 3; }
+  .chart-card .hd { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .chart-card .hd b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart-card canvas { flex: 1 1 auto; min-height: 0; width: 100%; }
+  .lg { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 4px 0 10px; }
+  .lg:first-of-type { margin-left: 0; }
+
+  /* 进程管理 */
+  #page-processes.active { display: flex; flex-direction: column; gap: 10px; }
+  .toolbar { flex: 0 0 auto; display: flex; gap: 8px; align-items: center; }
+  #search { flex: 0 1 260px; height: 32px; border: 1px solid var(--track); border-radius: 8px;
+    padding: 0 12px; font-family: inherit; font-size: 12.5px; color: var(--ink); outline: none; background: var(--card); }
+  #search:focus { border-color: var(--accent); }
+  .btn { border: 1px solid var(--track); background: var(--card); color: var(--ink-2);
+    height: 32px; padding: 0 14px; border-radius: 8px; cursor: pointer; font-family: inherit; font-size: 12.5px; }
+  .btn:hover { color: var(--accent-deep); border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-deep); }
+  .btn.danger { background: var(--card); border-color: var(--danger); color: var(--danger); font-weight: 600; }
+  .btn.danger:hover { background: #FDF3F2; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  #kill-btn { margin-left: auto; }
+  .table-wrap { flex: 1 1 auto; overflow: auto; padding: 4px 6px 6px; }
+  .trow { display: grid; grid-template-columns: 34px minmax(180px, 1fr) 70px 80px 90px;
+    align-items: center; height: 34px; padding: 0 10px; border-radius: 8px; }
+  .trow:hover { background: #F2F9FD; }
+  .trow.head { position: sticky; top: 0; background: var(--card); color: var(--ink-3);
+    font-size: 11.5px; height: 32px; z-index: 2; cursor: default; }
+  .trow.head .sortable { cursor: pointer; }
+  .trow.head .sortable:hover { color: var(--accent-deep); }
+  .trow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .trow .num { text-align: right; color: var(--ink-2); }
+  .trow.prot { color: var(--ink-3); }
+  .tag { font-size: 10px; color: var(--ink-3); border: 1px solid var(--track); border-radius: 4px; padding: 0 4px; }
+  #pcount { color: var(--ink-3); font-size: 11.5px; }
+
+  /* 弹窗 & 提示 */
+  #modal { position: fixed; inset: 0; background: rgba(44, 74, 94, .35); display: none;
+    align-items: center; justify-content: center; z-index: 50; }
+  #modal.show { display: flex; }
+  #modal .box { width: 380px; background: var(--card); border-radius: 12px; padding: 18px;
+    box-shadow: 0 12px 40px rgba(46, 134, 193, .30); }
+  #modal h3 { margin: 0 0 8px; font-size: 14px; }
+  #modal .names { max-height: 130px; overflow: auto; font-size: 12.5px; color: var(--ink-2);
+    background: #F7FBFE; border-radius: 8px; padding: 8px 12px; line-height: 22px; }
+  #modal .warn { font-size: 11.5px; color: #8A6D3B; background: #FCF6E8; border-radius: 8px;
+    padding: 6px 10px; margin-top: 10px; }
+  #modal .ops { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(8px);
+    background: rgba(44, 74, 94, .92); color: #fff; font-size: 12.5px; padding: 9px 16px;
+    border-radius: 8px; opacity: 0; pointer-events: none; transition: all .25s ease; z-index: 60; max-width: 70%; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-thumb { background: #C9E0F0; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <div id="titlebar">
+    <span class="logo"></span><span class="brand">CoreWatch 硬件监控大师</span><span class="ver" id="ver"></span>
+    <div class="win-btns">
+      <button id="btn-min" title="最小化">─</button>
+      <button id="btn-close" title="关闭并最小化到托盘">✕</button>
+    </div>
+  </div>
+  <nav id="tabs">
+    <button class="tab active" data-tab="overview">概览</button>
+    <button class="tab" data-tab="charts">实时图表</button>
+    <button class="tab" data-tab="processes">进程管理</button>
+  </nav>
+  <main>
+    <!-- 概览 -->
+    <section class="page active" id="page-overview">
+      <div class="card info-card">
+        <h3>硬件信息</h3>
+        <div class="info-row"><span>处理器</span><b id="hw-cpu">读取中…</b></div>
+        <div class="info-row"><span>核心 / 线程</span><b id="hw-cores">—</b></div>
+        <div class="info-row"><span>显卡</span><b id="hw-gpu">—</b></div>
+        <div class="info-row"><span>内存总量</span><b id="hw-ram">—</b></div>
+        <div class="info-row"><span>操作系统</span><b id="hw-os">—</b></div>
+        <div class="info-row"><span>计算机名</span><b id="hw-host">—</b></div>
+      </div>
+      <div class="stat-grid">
+        <div class="card pcard"><h4>CPU 占用</h4>
+          <div class="val accent" id="st-cpu">--<small>%</small></div>
+          <div class="bar"><i id="bar-cpu"></i></div>
+          <div class="sub" id="sub-cpu">—</div></div>
+        <div class="card pcard"><h4>内存占用</h4>
+          <div class="val accent" id="st-mem">--<small>%</small></div>
+          <div class="bar"><i id="bar-mem"></i></div>
+          <div class="sub" id="sub-mem">—</div></div>
+        <div class="card pcard"><h4>GPU 占用</h4>
+          <div class="val accent" id="st-gpu">--<small>%</small></div>
+          <div class="bar"><i id="bar-gpu"></i></div>
+          <div class="sub" id="sub-gpu">—</div></div>
+        <div class="card pcard"><h4>网络速度</h4>
+          <div class="val" id="st-down">--<small>/s</small></div>
+          <div class="sub" style="margin-top:8px">下载速度</div>
+          <div class="sub" id="sub-up">上传 —/s</div></div>
+        <div class="card pcard"><h4>磁盘速度</h4>
+          <div class="val" id="st-diskr">--<small>/s</small></div>
+          <div class="sub" style="margin-top:8px">读取速度</div>
+          <div class="sub" id="sub-diskw">写入 —/s</div></div>
+        <div class="card pcard"><h4>温度</h4>
+          <div class="val" id="st-gputemp">--<small>°C</small></div>
+          <div class="sub" style="margin-top:8px">显卡温度</div>
+          <div class="sub" id="sub-cputemp">CPU 温度 --</div></div>
+      </div>
+    </section>
+    <!-- 实时图表 -->
+    <section class="page" id="page-charts">
+      <div class="card chart-card"><div class="hd"><h4>CPU 占用</h4><b id="cv-cpu" style="color:var(--accent)">--</b></div><canvas id="ch-cpu"></canvas></div>
+      <div class="card chart-card"><div class="hd"><h4>内存占用</h4><b id="cv-mem" style="color:#7CC0E8">--</b></div><canvas id="ch-mem"></canvas></div>
+      <div class="card chart-card"><div class="hd"><h4>GPU 占用</h4><b id="cv-gpu" style="color:var(--accent)">--</b></div><canvas id="ch-gpu"></canvas></div>
+      <div class="card chart-card"><div class="hd"><h4>网络速度
+        <i class="lg" style="background:var(--accent)"></i><span style="font-weight:400;color:var(--ink-2)">下载</span>
+        <i class="lg" style="background:var(--ok)"></i><span style="font-weight:400;color:var(--ink-2)">上传</span></h4><b id="cv-net">--</b></div><canvas id="ch-net"></canvas></div>
+      <div class="card chart-card wide"><div class="hd"><h4>磁盘速度
+        <i class="lg" style="background:var(--accent)"></i><span style="font-weight:400;color:var(--ink-2)">读取</span>
+        <i class="lg" style="background:var(--warn)"></i><span style="font-weight:400;color:var(--ink-2)">写入</span></h4><b id="cv-disk">--</b></div><canvas id="ch-disk"></canvas></div>
+    </section>
+    <!-- 进程管理 -->
+    <section class="page" id="page-processes">
+      <div class="toolbar">
+        <input id="search" type="text" placeholder="搜索进程名称或 PID…">
+        <span id="pcount"></span>
+        <button class="btn" id="refresh-btn">刷新</button>
+        <button class="btn danger" id="kill-btn" disabled>结束所选进程</button>
+      </div>
+      <div class="card table-wrap">
+        <div class="trow head">
+          <span><input type="checkbox" id="sel-all"></span>
+          <span class="sortable" data-key="name">名称</span>
+          <span class="sortable num" data-key="pid" style="text-align:right">PID</span>
+          <span class="sortable num" data-key="cpuPct" style="text-align:right">CPU 占用</span>
+          <span class="sortable num" data-key="ws" style="text-align:right">内存</span>
+        </div>
+        <div id="tbody"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal">
+    <div class="box">
+      <h3>确认结束进程？</h3>
+      <div class="names" id="modal-names"></div>
+      <div class="warn">被结束的软件将立即关闭，未保存的数据会丢失。</div>
+      <div class="ops">
+        <button class="btn" id="modal-cancel">取消</button>
+        <button class="btn danger" id="modal-ok">确认结束</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast"></div>
+
+<script>
+  const CW = window.cw
+  const $ = s => document.querySelector(s)
+  const HIST = 120 // 图表横向 120 秒窗口（docs/03 §5）
+
+  function fmtSpeed(b) {
+    if (!isFinite(b) || b <= 0) return '0 B/s'
+    if (b < 1024) return b.toFixed(0) + ' B/s'
+    if (b < 1048576) return (b / 1024).toFixed(0) + ' KB/s'
+    if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB/s'
+    return (b / 1073741824).toFixed(2) + ' GB/s'
+  }
+  function fmtMem(bytes) {
+    const mb = bytes / 1048576
+    if (mb < 1024) return mb.toFixed(0) + ' MB'
+    return (mb / 1024).toFixed(1) + ' GB'
+  }
+  function statusClass(pct) { return pct > 85 ? 'danger' : pct >= 60 ? 'warn' : 'accent' }
+
+  let toastTimer = null
+  function toast(msg) {
+    const t = $('#toast')
+    t.textContent = msg
+    t.classList.add('show')
+    if (toastTimer) clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2800)
+  }
+
+  /* ---------- 页签 ---------- */
+  let activeTab = 'overview'
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeTab = btn.dataset.tab
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn))
+      document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + activeTab))
+      CW.panel.tab(activeTab) // 主进程据此启停进程监视
+      if (activeTab === 'charts') resizeCharts()
+    })
+  })
+  $('#btn-min').addEventListener('click', () => CW.panel.minimize())
+  $('#btn-close').addEventListener('click', () => CW.panel.close())
+
+  /* ---------- 概览 ---------- */
+  window.cw.onHwInfo(info => {
+    $('#ver').textContent = 'v' + info.version
+    $('#hw-cpu').textContent = info.cpu || '未知'
+    $('#hw-cores').textContent = (info.cores || '?') + ' 核 ' + (info.logical || '?') + ' 线程'
+    $('#hw-gpu').textContent = (info.gpus || []).join('  +  ')
+    $('#hw-ram').textContent = fmtMem(info.ram || 0)
+    $('#hw-os').textContent = (info.os || 'Windows') + (info.osDisplay ? '（版本 ' + info.osDisplay + '）' : '')
+    $('#hw-host').textContent = info.host || '—'
+    $('#sub-cpu').textContent = (info.cores || '?') + ' 核 ' + (info.logical || '?') + ' 线程'
+  })
+
+  function setBar(id, pct) {
+    const el = $(id)
+    el.style.width = Math.min(100, pct) + '%'
+    el.style.background = pct > 85 ? 'var(--danger)' : pct >= 60 ? 'var(--warn)' : 'var(--accent)'
+  }
+  function setVal(id, pct) {
+    const el = $(id)
+    el.innerHTML = Math.round(pct) + '<small>%</small>'
+    el.className = 'val ' + statusClass(pct)
+  }
+
+  /* ---------- 实时图表 ---------- */
+  const charts = {
+    cpu: { cv: '#ch-cpu', cur: '#cv-cpu', color: '#4AA3DF', pct: true, data: [] },
+    mem: { cv: '#ch-mem', cur: '#cv-mem', color: '#7CC0E8', pct: true, data: [] },
+    gpu: { cv: '#ch-gpu', cur: '#cv-gpu', color: '#4AA3DF', pct: true, data: [] },
+    net: { cv: '#ch-net', cur: '#cv-net', series: [{ color: '#4AA3DF', data: [] }, { color: '#27AE60', data: [] }] },
+    disk: { cv: '#ch-disk', cur: '#cv-disk', series: [{ color: '#4AA3DF', data: [] }, { color: '#F39C12', data: [] }] }
+  }
+  const push = (arr, v) => { arr.push(v); if (arr.length > HIST) arr.shift() }
+
+  function niceMax(v) {
+    if (v <= 1024) return 1024
+    const exp = Math.pow(10, Math.floor(Math.log10(v)))
+    for (const m of [1, 2, 5, 10]) if (m * exp >= v) return m * exp
+    return 10 * exp
+  }
+
+  function drawChart(ch) {
+    const cv = $(ch.cv)
+    const dpr = window.devicePixelRatio || 1
+    const w = cv.clientWidth, h = cv.clientHeight
+    if (w < 10 || h < 10) return
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
+    const ctx = cv.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, w, h)
+    const padL = 46, padB = 14, padT = 6, padR = 6
+    const plotW = w - padL - padR, plotH = h - padT - padB
+    const series = ch.series || [{ color: ch.color, data: ch.data }]
+    let max = 100
+    if (!ch.pct) {
+      let peak = 0
+      for (const s of series) for (const v of s.data) if (v > peak) peak = v
+      max = niceMax(peak * 1.15)
+    }
+    // 网格与纵轴标签
+    ctx.font = '10px "Microsoft YaHei UI", sans-serif'
+    ctx.fillStyle = '#9DB6C8'
+    ctx.strokeStyle = '#E4F0F8'
+    ctx.lineWidth = 1
+    ctx.textAlign = 'right'
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + plotH - plotH * i / 4
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke()
+      const val = max * i / 4
+      ctx.fillText(ch.pct ? Math.round(val) + '%' : fmtSpeed(val), padL - 6, y + 3)
+    }
+    // 曲线
+    const fmt = v => ch.pct ? v : v
+    for (const s of series) {
+      const n = s.data.length
+      if (n < 2) continue
+      ctx.beginPath()
+      let started = false
+      for (let i = 0; i < n; i++) {
+        const v = s.data[i]
+        if (v == null) { started = false; continue }
+        const x = padL + plotW * i / (HIST - 1)
+        const y = padT + plotH - Math.min(1, v / max) * plotH
+        started ? ctx.lineTo(x, y) : (ctx.moveTo(x, y), started = true)
+      }
+      ctx.strokeStyle = s.color
+      ctx.lineWidth = 2
+      ctx.lineJoin = 'round'
+      ctx.stroke()
+      // 15% 透明填充
+      ctx.lineTo(padL + plotW * (n - 1) / (HIST - 1), padT + plotH)
+      let lastX = padL
+      for (let i = n - 1; i >= 0; i--) if (s.data[i] != null) { lastX = padL + plotW * i / (HIST - 1); break }
+      ctx.lineTo(lastX, padT + plotH)
+      ctx.closePath()
+      ctx.fillStyle = s.color + '26'
+      ctx.fill()
+    }
+  }
+
+  function resizeCharts() {
+    for (const k in charts) drawChart(charts[k])
+  }
+  window.addEventListener('resize', () => { if (activeTab === 'charts') resizeCharts() })
+
+  /* ---------- 每秒采样驱动概览与图表 ---------- */
+  window.cw.onSample(s => {
+    // 概览
+    setVal('#st-cpu', s.cpu.pct); setBar('#bar-cpu', s.cpu.pct)
+    setVal('#st-mem', s.mem.pct); setBar('#bar-mem', s.mem.pct)
+    $('#sub-mem').textContent = '已用 ' + fmtMem(s.mem.used) + ' / 共 ' + fmtMem(s.mem.total)
+    if (s.gpu) {
+      setVal('#st-gpu', s.gpu.pct); setBar('#bar-gpu', s.gpu.pct)
+      $('#sub-gpu').textContent = '显存 ' + fmtMem(s.gpu.memUsed * 1048576) + ' / ' + fmtMem(s.gpu.memTotal * 1048576)
+      $('#st-gputemp').innerHTML = (s.gpu.temp != null ? Math.round(s.gpu.temp) : '--') + '<small>°C</small>'
+    } else {
+      $('#st-gpu').innerHTML = '--<small>%</small>'
+      $('#sub-gpu').textContent = '暂无 N 卡数据'
+    }
+    $('#sub-cputemp').textContent = s.cpuTemp != null ? 'CPU 温度 ' + Math.round(s.cpuTemp) + ' °C' : 'CPU 温度 --（主板未开放）'
+    $('#st-down').innerHTML = fmtSpeed(s.net.rx).replace(/^([\d.]+\s*\S+)(\/s)$/, '$1<small>/s</small>')
+    $('#sub-up').textContent = '上传 ' + fmtSpeed(s.net.tx)
+    $('#st-diskr').innerHTML = fmtSpeed(s.disk.r).replace(/^([\d.]+\s*\S+)(\/s)$/, '$1<small>/s</small>')
+    $('#sub-diskw').textContent = '写入 ' + fmtSpeed(s.disk.w)
+    // 图表数据
+    push(charts.cpu.data, s.cpu.pct)
+    push(charts.mem.data, s.mem.pct)
+    push(charts.gpu.data, s.gpu ? s.gpu.pct : null)
+    push(charts.net.series[0].data, s.net.rx)
+    push(charts.net.series[1].data, s.net.tx)
+    push(charts.disk.series[0].data, s.disk.r)
+    push(charts.disk.series[1].data, s.disk.w)
+    $('#cv-cpu').textContent = Math.round(s.cpu.pct) + '%'
+    $('#cv-mem').textContent = Math.round(s.mem.pct) + '%'
+    $('#cv-gpu').textContent = s.gpu ? Math.round(s.gpu.pct) + '%' : '--'
+    $('#cv-net').textContent = '↓' + fmtSpeed(s.net.rx) + '  ↑' + fmtSpeed(s.net.tx)
+    $('#cv-disk').textContent = '读 ' + fmtSpeed(s.disk.r) + '  写 ' + fmtSpeed(s.disk.w)
+    if (activeTab === 'charts') for (const k in charts) drawChart(charts[k])
+  })
+
+  /* ---------- 进程管理 ---------- */
+  const procState = { list: [], sel: new Set(), sortKey: 'ws', sortDir: -1, q: '' }
+
+  window.cw.panel.onProcesses(d => {
+    procState.list = d.list || []
+    renderProc()
+  })
+  CW.panel.tab(activeTab) // 通知主进程当前页签
+
+  $('#refresh-btn').addEventListener('click', () => CW.panel.refresh())
+  $('#search').addEventListener('input', e => { procState.q = e.target.value.trim().toLowerCase(); renderProc() })
+
+  document.querySelectorAll('.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.key
+      if (procState.sortKey === key) procState.sortDir *= -1
+      else { procState.sortKey = key; procState.sortDir = key === 'name' ? 1 : -1 }
+      renderProc()
+    })
+  })
+
+  function renderProc() {
+    const { list, q, sortKey, sortDir } = procState
+    let rows = q ? list.filter(p => p.name.toLowerCase().includes(q) || String(p.pid).includes(q)) : list.slice()
+    rows.sort((a, b) => {
+      const va = a[sortKey], vb = b[sortKey]
+      if (typeof va === 'string') return va.localeCompare(vb) * sortDir
+      return ((va == null ? -1 : va) - (vb == null ? -1 : vb)) * sortDir
+    })
+    $('#pcount').textContent = '共 ' + rows.length + ' 个进程'
+    const tb = $('#tbody')
+    tb.innerHTML = ''
+    const frag = document.createDocumentFragment()
+    for (const p of rows) {
+      const r = document.createElement('div')
+      r.className = 'trow' + (p.prot ? ' prot' : '')
+      const cb = document.createElement('input')
+      cb.type = 'checkbox'
+      cb.disabled = p.prot
+      cb.checked = procState.sel.has(p.pid)
+      cb.addEventListener('change', () => {
+        cb.checked ? procState.sel.add(p.pid) : procState.sel.delete(p.pid)
+        updateKillBtn()
+      })
+      const nm = document.createElement('span')
+      nm.className = 'nm'
+      nm.textContent = p.name
+      nm.title = p.title ? p.name + '（' + p.title + '）' : p.name
+      if (p.prot) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = '系统'; nm.appendChild(tag) }
+      const pid = document.createElement('span'); pid.className = 'num'; pid.textContent = p.pid
+      const cpu = document.createElement('span'); cpu.className = 'num'
+      cpu.textContent = p.cpuPct == null ? '—' : p.cpuPct.toFixed(1) + '%'
+      const mem = document.createElement('span'); mem.className = 'num'; mem.textContent = fmtMem(p.ws)
+      r.append(cb, nm, pid, cpu, mem)
+      frag.appendChild(r)
+    }
+    tb.appendChild(frag)
+    updateKillBtn()
+  }
+
+  function updateKillBtn() {
+    $('#kill-btn').disabled = procState.sel.size === 0
+    $('#kill-btn').textContent = procState.sel.size ? '结束所选进程（' + procState.sel.size + '）' : '结束所选进程'
+  }
+
+  $('#sel-all').addEventListener('change', e => {
+    const { list, q } = procState
+    const check = e.target.checked
+    let rows = q ? list.filter(p => p.name.toLowerCase().includes(q) || String(p.pid).includes(q)) : list
+    for (const p of rows) {
+      if (p.prot) continue
+      check ? procState.sel.add(p.pid) : procState.sel.delete(p.pid)
+    }
+    renderProc()
+  })
+
+  // 结束进程（二次确认，docs/03 危险动作规范）
+  $('#kill-btn').addEventListener('click', () => {
+    const sel = [...procState.sel]
+    if (!sel.length) return
+    const byId = new Map(procState.list.map(p => [p.pid, p]))
+    const names = sel.map(pid => { const p = byId.get(pid); return p ? p.name : '#' + pid })
+    $('#modal-names').textContent = names.slice(0, 8).join('、') + (names.length > 8 ? ' 等 ' + names.length + ' 个进程' : '（' + names.length + ' 个进程）')
+    $('#modal').classList.add('show')
+    $('#modal-ok').onclick = async () => {
+      $('#modal').classList.remove('show')
+      const res = await CW.panel.kill(sel)
+      procState.sel.clear()
+      let msg = ''
+      if (res.ok.length) msg += '已结束 ' + res.ok.length + ' 个进程'
+      if (res.failed.length) msg += (msg ? '，' : '') + res.failed.length + ' 个无法结束（' + res.failed[0].reason + '）'
+      toast(msg || '未结束任何进程')
+      CW.panel.refresh()
+    }
+    $('#modal-cancel').onclick = () => $('#modal').classList.remove('show')
+  })
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CoreWatch 悬浮球</title>
+<style>
+  /* docs/03 §5 悬浮球 */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    user-select: none; font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif; }
+  #ball {
+    position: absolute; inset: 6px; border-radius: 50%;
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 4px 16px rgba(46, 134, 193, .35), 0 0 0 1px rgba(74, 163, 223, .25);
+    display: flex; align-items: center; justify-content: center;
+    cursor: grab; touch-action: none;
+  }
+  #ball:active { cursor: grabbing; }
+  #ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+  #ring .bgt { stroke: #DCEBF7; fill: none; stroke-width: 6; }
+  #ring .fgt { stroke: #4AA3DF; fill: none; stroke-width: 6; stroke-linecap: round;
+    transition: stroke-dashoffset .6s ease, stroke .4s ease; }
+  #pct { font-size: 19px; font-weight: 700; color: #2C4A5E;
+    font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+  #pct.warn { color: #F39C12; }
+  #pct.danger { color: #E74C3C; }
+  #lab { position: absolute; bottom: 15px; left: 0; right: 0; text-align: center;
+    font-size: 9px; color: #9DB6C8; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+  <div id="ball">
+    <svg id="ring" width="72" height="72" viewBox="0 0 72 72">
+      <circle class="bgt" cx="36" cy="36" r="30"/>
+      <circle class="fgt" id="fg" cx="36" cy="36" r="30"/>
+    </svg>
+    <div style="text-align:center"><div id="pct">--</div></div>
+    <div id="lab">内存</div>
+  </div>
+<script>
+  const CW = window.cw
+  const ball = document.getElementById('ball')
+  const fg = document.getElementById('fg')
+  const pctEl = document.getElementById('pct')
+  const CIRC = 2 * Math.PI * 30
+  fg.style.strokeDasharray = CIRC
+  fg.style.strokeDashoffset = CIRC
+
+  // 内存占用率 → 环形进度 + 状态色（docs/03 §2）
+  window.cw.onSample(s => {
+    if (!s.mem) return
+    const pct = Math.round(s.mem.pct)
+    pctEl.textContent = pct + '%'
+    fg.style.strokeDashoffset = CIRC * (1 - Math.min(100, s.mem.pct) / 100)
+    fg.style.stroke = pct > 85 ? '#E74C3C' : pct >= 60 ? '#F39C12' : '#4AA3DF'
+    pctEl.className = pct > 85 ? 'danger' : pct >= 60 ? 'warn' : ''
+  })
+
+  // 拖动（手动实现，与单击区分：位移 > 6px 视为拖动）
+  let dragging = false, moved = false
+  let offX = 0, offY = 0, downX = 0, downY = 0
+  ball.addEventListener('pointerdown', e => {
+    dragging = true; moved = false
+    downX = e.screenX; downY = e.screenY
+    offX = e.screenX - window.screenX
+    offY = e.screenY - window.screenY
+    ball.setPointerCapture(e.pointerId)
+  })
+  ball.addEventListener('pointermove', e => {
+    if (!dragging) return
+    if (Math.abs(e.screenX - downX) + Math.abs(e.screenY - downY) > 6) moved = true
+    if (moved) CW.ball.moveTo(e.screenX - offX, e.screenY - offY)
+  })
+  ball.addEventListener('pointerup', () => {
+    dragging = false
+    if (!moved) CW.ball.click() // 单击 → 打开/关闭内存清理弹窗
+  })
+  ball.addEventListener('mouseenter', () => CW.ball.hover(true))
+  ball.addEventListener('mouseleave', () => CW.ball.hover(false))
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "name": "corewatch",
+  "productName": "CoreWatch",
+  "version": "1.0.0",
+  "description": "CoreWatch 硬件监控大师 - 纯净简洁的 Windows 硬件监控工具",
+  "author": "CoreWatch",
+  "license": "MIT",
+  "main": "main/main.js",
+  "scripts": {
+    "gen:icon": "node tools/gen-icon.js",
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "pngjs": "^7.0.0"
+  },
+  "build": {
+    "appId": "com.corewatch.app",
+    "productName": "CoreWatch",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main/**/*",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CoreWatch 硬件监控大师",
+      "uninstallDisplayName": "CoreWatch 硬件监控大师"
+    }
+  }
+}
