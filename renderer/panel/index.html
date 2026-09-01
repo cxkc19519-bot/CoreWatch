@@ -52,6 +52,7 @@
   .info-row:last-child { border-bottom: 0; }
   .info-row span { font-size: 11px; color: var(--ink-3); }
   .info-row b { font-size: 12.5px; font-weight: 600; word-break: break-all; }
+  .info-row b.multi { white-space: pre-line; line-height: 1.5; }
   .stat-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 14px; }
   .pcard { padding: 14px 16px; display: flex; flex-direction: column; }
   .pcard .val { font-size: 30px; font-weight: 700; line-height: 1.15; color: var(--ink); }
@@ -145,6 +146,14 @@
         <div class="info-row"><span>核心 / 线程</span><b id="hw-cores">—</b></div>
         <div class="info-row"><span>显卡</span><b id="hw-gpu">—</b></div>
         <div class="info-row"><span>内存总量</span><b id="hw-ram">—</b></div>
+        <div class="info-row"><span>内存条</span><b class="multi" id="hw-memory-modules">—</b></div>
+        <div class="info-row"><span>硬盘</span><b class="multi" id="hw-disks">—</b></div>
+        <div class="info-row"><span>显示器</span><b class="multi" id="hw-monitors">—</b></div>
+        <div class="info-row"><span>主板</span><b id="hw-board">—</b></div>
+        <div class="info-row"><span>BIOS</span><b id="hw-bios">—</b></div>
+        <div class="info-row"><span>网卡</span><b class="multi" id="hw-network">—</b></div>
+        <div class="info-row"><span>声卡</span><b class="multi" id="hw-audio">—</b></div>
+        <div class="info-row"><span>电脑型号</span><b id="hw-model">—</b></div>
         <div class="info-row"><span>操作系统</span><b id="hw-os">—</b></div>
         <div class="info-row"><span>计算机名</span><b id="hw-host">—</b></div>
       </div>
@@ -264,12 +273,25 @@
   $('#btn-close').addEventListener('click', () => CW.panel.close())
 
   /* ---------- 概览 ---------- */
+  function setInfoList(selector, value) {
+    const list = Array.isArray(value) ? value : (value ? [value] : [])
+    $(selector).textContent = list.filter(Boolean).join('\n') || '—'
+  }
+
   window.cw.onHwInfo(info => {
     $('#ver').textContent = 'v' + info.version
     $('#hw-cpu').textContent = info.cpu || '未知'
     $('#hw-cores').textContent = (info.cores || '?') + ' 核 ' + (info.logical || '?') + ' 线程'
     $('#hw-gpu').textContent = (info.gpus || []).join('  +  ')
     $('#hw-ram').textContent = fmtMem(info.ram || 0)
+    setInfoList('#hw-memory-modules', info.memoryModules)
+    setInfoList('#hw-disks', info.disks)
+    setInfoList('#hw-monitors', info.monitors)
+    $('#hw-board').textContent = info.board || '—'
+    $('#hw-bios').textContent = info.bios || '—'
+    setInfoList('#hw-network', info.networkAdapters)
+    setInfoList('#hw-audio', info.audioDevices)
+    $('#hw-model').textContent = info.model || '—'
     $('#hw-os').textContent = (info.os || 'Windows') + (info.osDisplay ? '（版本 ' + info.osDisplay + '）' : '')
     $('#hw-host').textContent = info.host || '—'
     $('#sub-cpu').textContent = (info.cores || '?') + ' 核 ' + (info.logical || '?') + ' 线程'

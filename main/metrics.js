@@ -58,14 +58,62 @@ $ErrorActionPreference = 'SilentlyContinue'
 $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
+$board = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$bios = Get-CimInstance Win32_BIOS | Select-Object -First 1
 $ver = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'
 $gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name } | Where-Object { $_ })
 if ($gpus.Count -eq 0) { $gpus = @('未知显卡') }
+
+$memoryModules = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
+  $size = if ($_.Capacity) { '{0:N1} GB' -f ([double]$_.Capacity / 1GB) } else { '容量未知' }
+  $speed = if ($_.ConfiguredClockSpeed) { [string]$_.ConfiguredClockSpeed + ' MHz' } elseif ($_.Speed) { [string]$_.Speed + ' MHz' } else { '' }
+  $maker = ([string]$_.Manufacturer).Trim()
+  (@($maker, $size, $speed) | Where-Object { $_ }) -join ' · '
+} | Where-Object { $_ })
+
+$disks = @(Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk | ForEach-Object {
+  $name = ([string]$_.FriendlyName).Trim()
+  $size = if ($_.Size) { '{0:N1} GB' -f ([double]$_.Size / 1GB) } else { '容量未知' }
+  $type = switch ([int]$_.MediaType) { 3 { 'HDD' } 4 { 'SSD' } 5 { 'SCM' } default { '' } }
+  (@($name, $size, $type) | Where-Object { $_ }) -join ' · '
+} | Where-Object { $_ })
+if ($disks.Count -eq 0) {
+  $disks = @(Get-CimInstance Win32_DiskDrive | ForEach-Object {
+    $name = ([string]$_.Model).Trim()
+    $size = if ($_.Size) { '{0:N1} GB' -f ([double]$_.Size / 1GB) } else { '容量未知' }
+    (@($name, $size, $_.InterfaceType) | Where-Object { $_ }) -join ' · '
+  } | Where-Object { $_ })
+}
+
+function Convert-MonitorText($value) {
+  if (-not $value) { return '' }
+  return (-join @($value | Where-Object { $_ -gt 0 } | ForEach-Object { [char]$_ })).Trim()
+}
+$monitors = @(Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorID | ForEach-Object {
+  $name = Convert-MonitorText $_.UserFriendlyName
+  $maker = Convert-MonitorText $_.ManufacturerName
+  if ($name) { (@($maker, $name) | Where-Object { $_ }) -join ' ' }
+} | Where-Object { $_ } | Select-Object -Unique)
+if ($monitors.Count -eq 0) {
+  $monitors = @(Get-CimInstance Win32_DesktopMonitor | ForEach-Object { $_.Name } | Where-Object { $_ } | Select-Object -Unique)
+}
+
+$netAdapters = @(Get-CimInstance Win32_NetworkAdapter | Where-Object {
+    $_.PhysicalAdapter -and $_.NetConnectionStatus -eq 2 -and $_.PNPDeviceID -match '^(PCI|USB|BTH)'
+  } |
+  ForEach-Object { $_.Name } | Where-Object { $_ } | Select-Object -Unique)
+$audioDevices = @(Get-CimInstance Win32_SoundDevice | Where-Object { $_.Status -eq 'OK' } |
+  ForEach-Object { $_.Name } | Where-Object { $_ } | Select-Object -Unique)
+$boardText = (@($board.Manufacturer, $board.Product, $board.Version) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) -join ' '
+$biosText = (@($bios.Manufacturer, $bios.SMBIOSBIOSVersion) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) -join ' · '
+$modelText = (@($cs.Manufacturer, $cs.Model) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) -join ' '
 [pscustomobject]@{
   cpu = $cpu.Name; cores = [int]$cpu.NumberOfCores; logical = [int]$cpu.NumberOfLogicalProcessors
   ram = [uint64]$cs.TotalPhysicalMemory; os = $os.Caption
   osBuild = $ver.CurrentBuildNumber; osDisplay = $ver.DisplayVersion
-  host = $env:COMPUTERNAME; gpus = $gpus
+  host = $env:COMPUTERNAME; gpus = $gpus; memoryModules = $memoryModules
+  disks = $disks; monitors = $monitors; board = $boardText; bios = $biosText
+  model = $modelText; networkAdapters = $netAdapters; audioDevices = $audioDevices
 } | ConvertTo-Json -Compress -Depth 3`
 
 class Metrics {
